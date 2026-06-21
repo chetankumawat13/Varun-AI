@@ -2,7 +2,23 @@ import dotenv from 'dotenv'
 dotenv.config()
 import { ChatMistralAI } from "@langchain/mistralai"
 import readline from 'readline/promises'
-import { HumanMessage } from 'langchain'
+import { createAgent, HumanMessage, tool } from 'langchain'
+import { sendEmail } from './mail.services.js'
+import * as z from 'zod'
+
+
+const emailTool = tool(
+    sendEmail,
+    {
+        name:"emailTool",
+        description:"use this tool to send email",
+        schema:z.object({
+            to:z.string().describe("this recipient email address"),
+            html: z.string().describe("The HTML content of the email"),
+            subject: z.string().describe("The subject of the email"),
+        })
+    }
+)
 
 
 
@@ -15,6 +31,11 @@ const model = new ChatMistralAI({
     model: "mistral-small-latest",
 })
 
+const agent = createAgent({
+    model,
+    tools:[emailTool]
+})
+
 
 
 const messages = []
@@ -22,7 +43,11 @@ const messages = []
 while(true){
     const userInput = await rl.question("\x1b[32mYou:\x1b[0m ")
     messages.push(new HumanMessage(userInput))
-    const response = await model.invoke(messages)
-    messages.push(response)
-    console.log(`\x1b[34m[AI]\x1b[0m ${response.text}`);
+
+    const response = await agent.invoke({
+        messages
+    })
+    
+    messages.push(response.messages[response.messages.length -1])
+    console.log(`\x1b[34m[AI]\x1b[0m ${response.messages[ response.messages.length - 1 ].content}`)
 }
